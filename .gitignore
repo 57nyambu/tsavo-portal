@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Secrets — keep real keys in api/.env on the server only
+.env
+.env.*
+!.env.example
+
+# Uploaded documents and the SQLite database (when STORAGE_DIR is left at ./storage)
+storage/
+
+*.log
+.DS_Store

@@ -1,0 +1,37 @@
+{
+  "name": "tsavo-ignite-portal-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TSAVO Foundation · Ignite Scholarship application portal — API",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "nest start --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "export:csv": "node dist/scripts/export-csv.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@nestjs/throttler": "^6.8.0",
+    "better-sqlite3": "^13.2.0",
+    "helmet": "^8.3.0",
+    "reflect-metadata": "^0.2.2",
+    "resend": "^6.41.0",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.15",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "typescript": "~6.0"
+  }
+}
