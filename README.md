@@ -33,6 +33,8 @@ web/   React + Vite — a static build served by nginx (no PM2)
 ## Requirements
 
 - Node.js **22+**, PM2, nginx (TLS via certbot)
+- `better-sqlite3` installs a prebuilt binary on standard Linux x64. If none matches the server, `npm ci` compiles it, which needs
+  `sudo apt install build-essential python3`
 - A [Resend](https://resend.com) API key, with the sender domain verified in Resend
 - A Cloudflare **Turnstile** widget (site key + secret key) for the portal's hostname
 
