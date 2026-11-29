@@ -1,0 +1,50 @@
+# nginx site for the Ignite application portal.
+# Serves the static build (web/dist) and proxies /api to the NestJS API run by PM2.
+#   sudo cp web/nginx.conf.example /etc/nginx/sites-available/ignite.tsavo.ke
+#   sudo ln -s /etc/nginx/sites-available/ignite.tsavo.ke /etc/nginx/sites-enabled/
+#   sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d ignite.tsavo.ke
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ignite.tsavo.ke;
+
+    root /home/tsavo-portal/web/dist;
+    index index.html;
+
+    # Answers and documents arrive in one upload: keep in step with MAX_SUBMISSION_MB in api/.env.
+    client_max_body_size 80m;
+    client_body_timeout 300s;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Permissions-Policy "geolocation=(), microphone=()" always;
+    # Turnstile needs script-src and frame-src for challenges.cloudflare.com.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:4310;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Stream uploads straight to the API (it verifies the submission ticket before reading the body).
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # Hashed build assets never change.
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # Client-side routes: /apply, /submitted, /recommendation-form
+    location / {
+        expires -1;
+        try_files $uri /index.html;
+    }
+}
