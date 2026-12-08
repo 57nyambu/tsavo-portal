@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../config/app-config.js';
 
-const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-export const TURNSTILE_ACTION = 'ignite_application';
+/** Each protected form has its own Turnstile action; a token issued for one cannot be used for another. */
+export const TURNSTILE_ACTIONS = ['signup', 'login', 'forgot_password', 'ignite_application'] as const;
+export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[number];
 
 interface SiteverifyResponse {
   success: boolean;
@@ -34,7 +35,21 @@ export class TurnstileService {
     return Boolean(this.config.turnstile.secretKey);
   }
 
-  async verify(token: unknown, remoteIp: string): Promise<TurnstileResult> {
+  /** Throws 403 unless the token is a valid, unused Turnstile token for `action`. */
+  async assertHuman(token: unknown, remoteIp: string, action: TurnstileAction): Promise<void> {
+    const result = await this.verify(token, remoteIp, action);
+    if (result.success) return;
+    this.logger.warn(`Turnstile rejected a ${action} request from ${remoteIp}: ${result.errorCodes.join(', ')}`);
+    throw new ForbiddenException({
+      code: 'VERIFICATION_FAILED',
+      message:
+        result.errorCodes[0] === 'verification-unavailable'
+          ? 'Human verification is temporarily unavailable. Please try again in a minute.'
+          : 'We could not verify that you are human. Please complete the verification and try again.',
+    });
+  }
+
+  async verify(token: unknown, remoteIp: string, action: TurnstileAction): Promise<TurnstileResult> {
     if (!this.enabled) return { success: true, errorCodes: [], bypassed: true };
     if (typeof token !== 'string' || token.length === 0 || token.length > 2048) {
       return { success: false, errorCodes: ['missing-input-response'] };
@@ -48,7 +63,7 @@ export class TurnstileService {
     if (remoteIp && !isLoopback(remoteIp)) body.set('remoteip', remoteIp);
 
     try {
-      const response = await fetch(SITEVERIFY_URL, { method: 'POST', body, signal: AbortSignal.timeout(10_000) });
+      const response = await fetch(this.config.turnstile.verifyUrl, { method: 'POST', body, signal: AbortSignal.timeout(10_000) });
       const result = (await response.json()) as SiteverifyResponse;
 
       if (!result.success) return { success: false, errorCodes: result['error-codes'] ?? ['unknown'] };
@@ -58,7 +73,7 @@ export class TurnstileService {
         this.logger.warn(`Turnstile token issued for unexpected hostname "${result.hostname}"`);
         return { success: false, errorCodes: ['hostname-mismatch'] };
       }
-      if (result.action && result.action !== TURNSTILE_ACTION) {
+      if (result.action && result.action !== action) {
         return { success: false, errorCodes: ['action-mismatch'] };
       }
       return { success: true, errorCodes: [] };

@@ -2,10 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { SubmissionTicket } from '../applications/submission-tickets.service.js';
+import type { AuthUser } from '../auth/auth.types.js';
 
 export interface ClientRequest extends Request {
   clientIp?: string;
   submissionTicket?: SubmissionTicket;
+  /** Set by the session middleware when a valid session cookie is present. */
+  user?: AuthUser;
+  sessionId?: string;
 }
 
 /**

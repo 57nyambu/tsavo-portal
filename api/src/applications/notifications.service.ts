@@ -39,7 +39,7 @@ export class NotificationsService {
       const status = result.status === 'fulfilled' ? result.value : 'FAILED';
       if (result.status === 'rejected') this.logger.error(`Notification (${recipient}) for ${record.reference} failed: ${String(result.reason)}`);
       try {
-        this.repository.updateEmailStatus(record.reference, recipient, status);
+        await this.repository.updateEmailStatus(record.reference, recipient, status);
       } catch (error) {
         this.logger.error(`Could not record email status for ${record.reference}: ${(error as Error).message}`);
       }

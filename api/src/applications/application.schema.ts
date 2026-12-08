@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { toValidationIssues, type ValidationIssue } from '../common/validation.js';
+
+export { toValidationIssues, type ValidationIssue };
 
 /*
  * Server-side (authoritative) validation for the Ignite Scholarship application.
@@ -517,13 +520,4 @@ export function normalizeApplication(input: ApplicationData): ApplicationData {
   if (!needsLivingArrangementExplanation(d)) delete d.need.livingArrangementExplanation;
 
   return d;
-}
-
-export interface ValidationIssue {
-  path: string;
-  message: string;
-}
-
-export function toValidationIssues(error: z.ZodError): ValidationIssue[] {
-  return error.issues.map((issue) => ({ path: issue.path.map(String).join('.'), message: issue.message }));
 }

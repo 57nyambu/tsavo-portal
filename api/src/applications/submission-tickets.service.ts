@@ -1,6 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { DatabaseService } from '../core/database.service.js';
+import { and, eq, gt, isNull, lt } from 'drizzle-orm';
+import { hashToken, newToken } from '../auth/tokens.js';
+import { DbService, type Executor } from '../db/db.service.js';
+import { submissionTickets } from '../db/schema.js';
 
 /**
  * A submission ticket is issued after the application passes Turnstile and validation
@@ -9,49 +11,37 @@ import { DatabaseService } from '../core/database.service.js';
  */
 export interface SubmissionTicket {
   tokenHash: string;
+  userId: string;
   kjseaIndex: string;
-  expiresAt: string;
 }
 
 const TTL_MS = 60 * 60 * 1000;
 
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
 @Injectable()
 export class SubmissionTicketsService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly database: DbService) {}
 
-  issue(kjseaIndex: string, ipAddress: string): { ticket: string; expiresAt: string } {
-    const ticket = randomBytes(32).toString('base64url');
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + TTL_MS).toISOString();
-    const db = this.database.db;
-
-    db.prepare('DELETE FROM submission_tickets WHERE expires_at < ?').run(new Date(now.getTime() - 24 * TTL_MS).toISOString());
-    db.prepare(
-      `INSERT INTO submission_tickets (token_hash, kjsea_index, ip_address, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(hashToken(ticket), kjseaIndex, ipAddress, now.toISOString(), expiresAt);
-
-    return { ticket, expiresAt };
+  async issue(userId: string, kjseaIndex: string, ipAddress: string): Promise<{ ticket: string; expiresAt: string }> {
+    const ticket = newToken();
+    const expiresAt = new Date(Date.now() + TTL_MS);
+    const { db } = this.database;
+    await db.delete(submissionTickets).where(lt(submissionTickets.expiresAt, new Date(Date.now() - 24 * TTL_MS)));
+    await db.insert(submissionTickets).values({ tokenHash: hashToken(ticket), userId, kjseaIndex, ipAddress: ipAddress || null, expiresAt });
+    return { ticket, expiresAt: expiresAt.toISOString() };
   }
 
-  /** Returns the ticket if it exists, has not expired and has not been used. */
-  findValid(ticket: string): SubmissionTicket | null {
+  /** The ticket if it exists, belongs to this user, has not expired and has not been used. */
+  async findValid(ticket: string, userId: string): Promise<SubmissionTicket | null> {
     if (ticket.length < 20 || ticket.length > 100) return null;
-    const row = this.database.db
-      .prepare(
-        `SELECT token_hash AS tokenHash, kjsea_index AS kjseaIndex, expires_at AS expiresAt
-         FROM submission_tickets
-         WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?`,
-      )
-      .get(hashToken(ticket), new Date().toISOString()) as SubmissionTicket | undefined;
+    const [row] = await this.database.db
+      .select({ tokenHash: submissionTickets.tokenHash, userId: submissionTickets.userId, kjseaIndex: submissionTickets.kjseaIndex })
+      .from(submissionTickets)
+      .where(and(eq(submissionTickets.tokenHash, hashToken(ticket)), eq(submissionTickets.userId, userId), isNull(submissionTickets.consumedAt), gt(submissionTickets.expiresAt, new Date())))
+      .limit(1);
     return row ?? null;
   }
 
-  consume(ticket: SubmissionTicket, reference: string): void {
-    this.database.db
-      .prepare('UPDATE submission_tickets SET consumed_at = ?, reference = ? WHERE token_hash = ?')
-      .run(new Date().toISOString(), reference, ticket.tokenHash);
+  async consume(executor: Executor, ticket: SubmissionTicket, reference: string): Promise<void> {
+    await executor.update(submissionTickets).set({ consumedAt: new Date(), reference }).where(eq(submissionTickets.tokenHash, ticket.tokenHash));
   }
 }

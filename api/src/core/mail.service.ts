@@ -31,6 +31,8 @@ export class MailService {
   async send(email: OutgoingEmail): Promise<MailStatus> {
     if (!this.client) {
       this.logger.log(`[mail disabled] to=${email.to.join(', ')} subject="${email.subject}"`);
+      // Verification and reset links are only useful if a developer can read them.
+      if (!this.config.isProduction) this.logger.log(`[mail body]\n${email.text}\n[/mail body]`);
       return 'SKIPPED';
     }
 

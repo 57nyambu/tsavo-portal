@@ -3,7 +3,7 @@ import type { ClientRequest } from '../common/client-ip.js';
 import { AppConfig } from '../config/app-config.js';
 import { SubmissionTicketsService } from './submission-tickets.service.js';
 
-/** Runs before the upload interceptor, so unverified requests are rejected before any file is written. */
+/** Runs before the upload interceptor (and after the sign-in check), so unverified requests are rejected before any file is written. */
 @Injectable()
 export class SubmissionTicketGuard implements CanActivate {
   constructor(
@@ -11,7 +11,7 @@ export class SubmissionTicketGuard implements CanActivate {
     private readonly config: AppConfig,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<ClientRequest>();
 
     const length = Number(req.headers['content-length'] ?? 0);
@@ -27,7 +27,7 @@ export class SubmissionTicketGuard implements CanActivate {
       throw new ForbiddenException({ code: 'TICKET_REQUIRED', message: 'Please verify the application before uploading documents.' });
     }
 
-    const ticket = this.tickets.findValid(header);
+    const ticket = await this.tickets.findValid(header, req.user!.id);
     if (!ticket) {
       throw new ForbiddenException({ code: 'TICKET_INVALID', message: 'Your verification has expired. Please submit the application again.' });
     }

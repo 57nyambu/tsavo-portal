@@ -6,6 +6,8 @@ import type { NextFunction, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { resolveClientIp, type ClientRequest } from './common/client-ip.js';
+import { SessionService } from './auth/session.service.js';
+import { originCheck } from './common/origin-check.js';
 import { AppConfig } from './config/app-config.js';
 import { loadEnvFile } from './config/load-env.js';
 
@@ -29,11 +31,28 @@ async function bootstrap(): Promise<void> {
   if (config.corsOrigins.length) {
     app.enableCors({
       origin: config.corsOrigins,
-      methods: ['GET', 'POST'],
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT'],
       allowedHeaders: ['Content-Type', 'X-Submission-Ticket'],
       maxAge: 600,
     });
   }
+  app.use(originCheck([...(config.portalUrl ? [config.portalUrl] : []), ...config.corsOrigins]));
+
+  // Attach the signed-in user (if the session cookie is valid) to every request.
+  const sessions = app.get(SessionService);
+  app.use(async (req: ClientRequest, _res: Response, next: NextFunction) => {
+    try {
+      const session = await sessions.resolve(req);
+      if (session) {
+        req.user = session.user;
+        req.sessionId = session.sessionId;
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
 

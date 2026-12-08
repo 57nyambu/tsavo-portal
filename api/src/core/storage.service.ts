@@ -9,10 +9,9 @@ export const DIR_MODE = 0o750;
 export const FILE_MODE = 0o640;
 
 /**
- * Owns the on-disk layout under STORAGE_DIR:
+ * Owns the on-disk layout under STORAGE_DIR (the database itself is PostgreSQL):
  *
  *   STORAGE_DIR/
- *     database/ignite.sqlite                 application index (SQLite, WAL)
  *     applications/<year>/<reference>/
  *       application.json                     full submission + document manifest (sha256)
  *       documents/<reference>_<doc>.<ext>    uploaded files, renamed server-side
@@ -30,16 +29,14 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
   readonly tmpDir: string;
   readonly applicationsDir: string;
   readonly exportsDir: string;
-  readonly databaseFile: string;
 
   constructor(config: AppConfig) {
     this.root = config.storageDir;
     this.tmpDir = path.join(this.root, 'tmp');
     this.applicationsDir = path.join(this.root, 'applications');
     this.exportsDir = path.join(this.root, 'exports');
-    this.databaseFile = path.join(this.root, 'database', 'ignite.sqlite');
 
-    for (const dir of [this.root, this.tmpDir, this.applicationsDir, this.exportsDir, path.dirname(this.databaseFile)]) {
+    for (const dir of [this.root, this.tmpDir, this.applicationsDir, this.exportsDir]) {
       mkdirSync(dir, { recursive: true, mode: DIR_MODE });
     }
   }

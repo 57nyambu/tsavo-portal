@@ -13,10 +13,23 @@ export abstract class AppConfig {
   declare readonly host: string;
   declare readonly port: number;
   declare readonly trustProxy: boolean | number | string;
+  /** Test-only: turns request throttling off. Refused in production. */
+  declare readonly rateLimitDisabled: boolean;
   declare readonly trustCfConnectingIp: boolean;
   declare readonly corsOrigins: string[];
   declare readonly portalUrl: string;
   declare readonly storageDir: string;
+  declare readonly database: {
+    readonly url: string;
+    readonly ssl: boolean;
+    readonly poolMax: number;
+    readonly autoMigrate: boolean;
+  };
+  declare readonly sessions: {
+    readonly cookieName: string;
+    readonly applicantDays: number;
+    readonly adminHours: number;
+  };
   declare readonly intakeYear: number;
   declare readonly referencePrefix: string;
   declare readonly applicationsOpen: boolean;
@@ -27,6 +40,7 @@ export abstract class AppConfig {
     readonly siteKey: string;
     readonly secretKey: string;
     readonly allowedHostnames: string[];
+    readonly verifyUrl: string;
   };
   declare readonly mail: {
     readonly apiKey: string;
@@ -74,9 +88,17 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4310),
   TRUST_PROXY: z.string().trim().default('loopback'),
   TRUST_CF_CONNECTING_IP: flag(false),
+  RATE_LIMIT_DISABLED: flag(false),
   CORS_ORIGINS: list,
   PORTAL_URL: z.string().trim().default(''),
   STORAGE_DIR: z.string().trim().default('./storage'),
+  DATABASE_URL: z.string().trim().min(1, 'is required, e.g. postgresql://user:password@127.0.0.1:5432/ignite'),
+  DATABASE_SSL: flag(false),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  AUTO_MIGRATE: flag(true),
+  SESSION_COOKIE_NAME: z.string().trim().default('ignite_session'),
+  SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+  ADMIN_SESSION_HOURS: z.coerce.number().int().min(1).max(72).default(8),
   INTAKE_YEAR: z.coerce.number().int().min(2024).max(2100).default(2026),
   REFERENCE_PREFIX: z
     .string()
@@ -91,6 +113,8 @@ const EnvSchema = z.object({
   TURNSTILE_SITE_KEY: z.string().trim().default(''),
   TURNSTILE_SECRET_KEY: z.string().trim().default(''),
   TURNSTILE_ALLOWED_HOSTNAMES: list,
+  /** Only change for tests or an outbound proxy. */
+  TURNSTILE_VERIFY_URL: z.string().trim().default('https://challenges.cloudflare.com/turnstile/v0/siteverify'),
   RESEND_API_KEY: z.string().trim().default(''),
   MAIL_FROM: z.string().trim().default('TSAVO Foundation Ignite <ignite@tsavo.ke>'),
   MAIL_REPLY_TO: z.string().trim().default('tsavofoundation@tsavo.ke'),
@@ -129,8 +153,9 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const isProduction = e.NODE_ENV === 'production';
+  if (isProduction && e.RATE_LIMIT_DISABLED) throw new Error('RATE_LIMIT_DISABLED cannot be used with NODE_ENV=production');
   if (isProduction) {
-    const missing = (['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'RESEND_API_KEY'] as const).filter((key) => !e[key]);
+    const missing = (['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'RESEND_API_KEY', 'PORTAL_URL'] as const).filter((key) => !e[key]);
     if (missing.length) {
       throw new Error(`Missing required environment variables for production: ${missing.join(', ')}`);
     }
@@ -142,10 +167,13 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     host: e.HOST,
     port: e.PORT,
     trustProxy: parseTrustProxy(e.TRUST_PROXY),
+    rateLimitDisabled: e.RATE_LIMIT_DISABLED,
     trustCfConnectingIp: e.TRUST_CF_CONNECTING_IP,
     corsOrigins: e.CORS_ORIGINS,
     portalUrl: e.PORTAL_URL.replace(/\/+$/, ''),
     storageDir: path.resolve(e.STORAGE_DIR),
+    database: { url: e.DATABASE_URL, ssl: e.DATABASE_SSL, poolMax: e.DB_POOL_MAX, autoMigrate: e.AUTO_MIGRATE },
+    sessions: { cookieName: e.SESSION_COOKIE_NAME, applicantDays: e.SESSION_DAYS, adminHours: e.ADMIN_SESSION_HOURS },
     intakeYear: e.INTAKE_YEAR,
     referencePrefix: e.REFERENCE_PREFIX,
     applicationsOpen: e.APPLICATIONS_OPEN,
@@ -156,6 +184,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       siteKey: e.TURNSTILE_SITE_KEY,
       secretKey: e.TURNSTILE_SECRET_KEY,
       allowedHostnames: e.TURNSTILE_ALLOWED_HOSTNAMES,
+      verifyUrl: e.TURNSTILE_VERIFY_URL,
     },
     mail: {
       apiKey: e.RESEND_API_KEY,

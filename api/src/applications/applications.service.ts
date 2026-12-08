@@ -2,19 +2,17 @@ import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
+import { validationError } from '../common/validation.js';
 import { AppConfig, isAcceptingApplications } from '../config/app-config.js';
-import { DatabaseService } from '../core/database.service.js';
 import { sha256File, sniffFile, stripJpegMetadata, type SniffResult } from '../core/file-inspection.js';
 import { DIR_MODE, FILE_MODE, StorageService, moveFileSync } from '../core/storage.service.js';
 import { TurnstileService } from '../core/turnstile.service.js';
+import type { AuthUser } from '../auth/auth.types.js';
+import { DbService } from '../db/db.service.js';
+import { isUniqueViolation } from '../db/errors.js';
+import { allocateReference } from '../db/references.js';
 import {
   buildApplicationSchema,
   normalizeApplication,
@@ -49,10 +47,6 @@ interface InspectedUpload {
   sha256: string;
 }
 
-function validationError(issues: ValidationIssue[]): BadRequestException {
-  return new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Some answers need your attention.', issues });
-}
-
 function kindsLabel(slot: DocumentSlot): string {
   return slot.kinds.includes('pdf') ? 'a JPG, PNG or PDF file' : 'a JPG or PNG photo';
 }
@@ -68,7 +62,7 @@ export class ApplicationsService {
 
   constructor(
     private readonly config: AppConfig,
-    private readonly database: DatabaseService,
+    private readonly database: DbService,
     private readonly storage: StorageService,
     private readonly turnstile: TurnstileService,
     private readonly tickets: SubmissionTicketsService,
@@ -83,29 +77,19 @@ export class ApplicationsService {
    * client is about to upload, reject duplicates — then issue a short-lived submission ticket.
    * Families on slow connections learn about problems before uploading anything.
    */
-  async precheck(body: unknown, ip: string): Promise<{ ticket: string; expiresAt: string }> {
+  async precheck(body: unknown, ip: string, user: AuthUser): Promise<{ ticket: string; expiresAt: string }> {
     this.assertOpen();
     const input = PrecheckBody.safeParse(body);
     if (!input.success) throw new BadRequestException({ code: 'MALFORMED_REQUEST', message: 'The request was not understood.' });
 
-    const verification = await this.turnstile.verify(input.data.turnstileToken, ip);
-    if (!verification.success) {
-      this.logger.warn(`Turnstile rejected a precheck from ${ip}: ${verification.errorCodes.join(', ')}`);
-      throw new ForbiddenException({
-        code: 'VERIFICATION_FAILED',
-        message:
-          verification.errorCodes[0] === 'verification-unavailable'
-            ? 'Human verification is temporarily unavailable. Please try again in a minute.'
-            : 'We could not verify that you are human. Please complete the verification and try again.',
-      });
-    }
+    await this.turnstile.assertHuman(input.data.turnstileToken, ip, 'ignite_application');
 
     const data = this.validate(input.data.data);
     const manifestIssues = this.checkManifest(data, input.data.documents ?? {});
     if (manifestIssues.length) throw validationError(manifestIssues);
-    this.assertNotDuplicate(data);
+    await this.assertNotDuplicate(data);
 
-    return this.tickets.issue(data.kjsea.indexNumber, ip);
+    return this.tickets.issue(user.id, data.kjsea.indexNumber, ip);
   }
 
   /** Step 2: the multipart upload (answers + documents), authorised by the submission ticket. */
@@ -113,6 +97,7 @@ export class ApplicationsService {
     rawData: unknown;
     files: Record<string, UploadedPart[]> | undefined;
     ticket: SubmissionTicket;
+    user: AuthUser;
     ip: string;
     userAgent: string;
   }): Promise<{ reference: string; submittedAt: string; applicantName: string; contactEmail: string }> {
@@ -139,10 +124,9 @@ export class ApplicationsService {
       }
 
       const uploads = await this.inspectUploads(data, files);
-      this.assertNotDuplicate(data);
+      await this.assertNotDuplicate(data);
 
-      const record = this.persist(data, uploads, params.ip, params.userAgent);
-      this.tickets.consume(params.ticket, record.reference);
+      const record = await this.persist(data, uploads, params.user, params.ticket, params.ip, params.userAgent);
       this.logger.log(`Stored application ${record.reference} (${record.documents.length} documents)`);
 
       void this.notifications.applicationSubmitted(record);
@@ -174,8 +158,8 @@ export class ApplicationsService {
     return normalizeApplication(result.data);
   }
 
-  private assertNotDuplicate(data: ApplicationData): void {
-    if (this.repository.findReferenceByKjsea(this.config.intakeYear, data.kjsea.indexNumber)) {
+  private async assertNotDuplicate(data: ApplicationData): Promise<void> {
+    if (await this.repository.findReferenceByKjsea(this.config.intakeYear, data.kjsea.indexNumber)) {
       throw new ConflictException({
         code: 'DUPLICATE_APPLICATION',
         message: `An application for KJSEA index number ${data.kjsea.indexNumber} has already been submitted. If this is a mistake, contact ${this.config.foundation.email}.`,
@@ -236,18 +220,24 @@ export class ApplicationsService {
 
   /**
    * Allocates the reference number, moves files into the application folder, writes
-   * application.json and inserts the database row — all-or-nothing.
+   * application.json and inserts the application, its documents and its history — all or nothing.
    */
-  private persist(data: ApplicationData, uploads: InspectedUpload[], ip: string, userAgent: string): ApplicationRecord {
+  private async persist(
+    data: ApplicationData,
+    uploads: InspectedUpload[],
+    user: AuthUser,
+    ticket: SubmissionTicket,
+    ip: string,
+    userAgent: string,
+  ): Promise<ApplicationRecord> {
     const submittedAt = new Date().toISOString();
     const year = this.config.intakeYear;
     const summary = summarize(data, year, this.config.priorityCounty);
     let createdDir: string | null = null;
 
     try {
-      return this.database.transaction(() => {
-        const sequence = this.database.nextSequence(`reference:${year}`);
-        const reference = `${this.config.referencePrefix}-${year}-${String(sequence).padStart(5, '0')}`;
+      return await this.database.db.transaction(async (tx) => {
+        const reference = await allocateReference(tx, this.config.referencePrefix, year);
         const dir = this.storage.applicationDir(year, reference);
         const documentsDir = path.join(dir, 'documents');
         mkdirSync(documentsDir, { recursive: true, mode: DIR_MODE });
@@ -287,13 +277,14 @@ export class ApplicationsService {
           audit: { payloadSha256, ipAddress: ip, userAgent },
         };
 
-        writeFileSync(path.join(dir, 'application.json'), `${JSON.stringify(record, null, 2)}\n`, { mode: FILE_MODE });
-        this.repository.insert(record);
+        writeFileSync(path.join(dir, 'application.json'), `${JSON.stringify({ ...record, userId: user.id }, null, 2)}\n`, { mode: FILE_MODE });
+        await this.repository.insert(tx, record, user.id);
+        await this.tickets.consume(tx, ticket, reference);
         return record;
       });
     } catch (error) {
       if (createdDir) rmSync(createdDir, { recursive: true, force: true });
-      if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') {
+      if (isUniqueViolation(error)) {
         throw new ConflictException({
           code: 'DUPLICATE_APPLICATION',
           message: `An application for KJSEA index number ${data.kjsea.indexNumber} has already been submitted.`,

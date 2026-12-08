@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MulterModule } from '@nestjs/platform-express';
 import { StorageService } from '../core/storage.service.js';
-import { ApplicationsController } from './applications.controller.js';
+import { ApplicationsController, MyApplicationsController } from './applications.controller.js';
 import { ApplicationsRepository } from './applications.repository.js';
 import { ApplicationsService } from './applications.service.js';
 import { MAX_FILE_BYTES, MAX_FILE_COUNT } from './documents.js';
@@ -27,7 +27,7 @@ import { SubmissionTicketsService } from './submission-tickets.service.js';
       }),
     }),
   ],
-  controllers: [ApplicationsController],
+  controllers: [ApplicationsController, MyApplicationsController],
   providers: [ApplicationsService, ApplicationsRepository, NotificationsService, SubmissionTicketsService, SubmissionTicketGuard],
 })
 export class ApplicationsModule {}

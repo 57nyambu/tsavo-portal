@@ -13,15 +13,20 @@
     "dev": "nest start --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
-    "export:csv": "node dist/scripts/export-csv.js"
+    "export:csv": "node dist/scripts/export-csv.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node dist/db/migrate.js",
+    "db:seed": "node dist/db/seed.js",
+    "admin:create": "node dist/db/create-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
     "@nestjs/throttler": "^6.8.0",
-    "better-sqlite3": "^12.11.1",
+    "drizzle-orm": "^0.45.4",
     "helmet": "^8.3.0",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "resend": "^6.41.0",
     "rxjs": "^7.8.2",
@@ -29,9 +34,10 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
     "typescript": "~6.0"
   }
 }
