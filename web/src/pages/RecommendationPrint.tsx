@@ -53,8 +53,10 @@ function Page({ page, title, values, year, footer, children }: PageProps) {
         <Line label="KJSEA index no." value={compact(values.kjsea.indexNumber)} />
         <Line label="Junior school" value={values.juniorSchool.name} />
         <Line label="County" value={r.county} />
-        <Line label="Sub-county, ward" value={[r.subCounty, r.ward].filter(Boolean).join(', ')} />
-        <Line label="Location, sub-location" value={[r.location, r.subLocation].filter(Boolean).join(', ')} />
+        <Line label="Constituency / sub-county" value={r.subCounty} />
+        <Line label="Ward" value={r.ward} />
+        <Line label="Location" value={r.location} />
+        <Line label="Village / sub-location" value={r.subLocation} />
       </div>
 
       {children}

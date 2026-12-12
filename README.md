@@ -29,6 +29,11 @@ web/   React + Vite — a static build served by nginx (no PM2)
      Files are streamed to `tmp/`, checked by their content (magic bytes, not the file name), size-limited, stripped of EXIF
      and hashed. They are then moved into the application's folder, `application.json` is written, the database row is inserted (all or nothing),
      and both emails are sent.
+5. **Applicant address:** the public application fixes the applicant’s county to Taita-Taveta. Constituency/sub-county, ward and
+   village/sub-location are selectable from the County Government’s [CIDP III 2023–2027](https://taitatavetaassembly.go.ke/wp-content/uploads/2023/05/28th-February-CIDP-III-2023-27.pdf),
+   which lists four constituencies/sub-counties, 20 wards and 90 sub-locations. The printed “village / sub-location” choices use those
+   published sub-location names; the separate Location field remains available for more specific local detail. Parent, guardian and
+   school addresses retain county selection so their actual locations can be recorded.
 
 ## Requirements
 

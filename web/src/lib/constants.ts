@@ -9,13 +9,37 @@ export const COUNTIES = [
   'Wajir', 'West Pokot',
 ] as const;
 
-/** Suggestions only (free text is always accepted): sub-counties and wards of Taita-Taveta. */
-export const AREA_SUGGESTIONS: Record<string, Record<string, string[]>> = {
-  'Taita-Taveta': {
-    Taveta: ['Chala', 'Mahoo', 'Bomeni', 'Mboghoni', 'Mata'],
-    Wundanyi: ['Wundanyi/Mbale', 'Werugha', 'Wumingu/Kishushe', 'Mwanda/Mghange'],
-    Mwatate: ["Rong'e", 'Mwatate', 'Bura', 'Chawia', 'Wusi/Kishamba'],
-    Voi: ['Mbololo', 'Sagalla', 'Kaloleni', 'Marungu', 'Kasigau', 'Ngolia'],
+export const TAITA_TAVETA_COUNTY = 'Taita-Taveta';
+
+/** Constituency/sub-county → ward → sub-location, from the County CIDP III (2023–2027), Table 2. */
+export const TAITA_TAVETA_AREAS: Record<string, Record<string, string[]>> = {
+  Taveta: {
+    Chala: ['Lumi', 'Mahandakini', 'Njukini', 'Chumvini', 'Challa'],
+    Mahoo: ['Mahoo', 'Malukiloriti', 'Nakuruto', 'Msengoni', 'Kidong', 'Lessesia'],
+    Bomeni: ['Mjini', 'Njoro'],
+    Mboghoni: ['Mboghoni', 'Mrabani', 'Kitobo', 'Eldoro', 'Kimorigho'],
+    Mata: ['Kachero', 'Mata', 'Kimala', 'Rekeke', 'Ndilidau'],
+  },
+  Wundanyi: {
+    'Wundanyi/Mbale': ['Wundanyi', 'Shigharo', 'Mteni', 'Mlechi', 'Choke', 'Mbale Central', 'Mogho', 'Sungululu'],
+    Werugha: ['Werugha', 'Saghasa', 'Marumange', 'Mlondo'],
+    'Wumingu/Kishushe': ['Nyache', 'Paranga', 'Mghambonyi', 'Wumingu', 'Mwarungu', 'Kishushe'],
+    'Mwanda/Mghange': ['Njawuli', 'Kishamba', 'Mghange Nyika', 'Mghange Dawida', 'Lushangonyi', 'Mwaroko'],
+  },
+  Mwatate: {
+    Ronge: ['Ronge Nyika', 'Kighombo/Marumbenyi', 'Msau Rahai', 'Kishau/Kiweto', 'Ndembonyi/Baghau', 'Kironge/Mwakaleri', 'Mengo'],
+    Mwatate: ['Mwatate', 'Mwadambogho', 'Sembe'],
+    Bura: ['Mwakitau', 'Godoma', 'Nyolo', 'Ilole', 'Mnamu', 'Mrughua', 'Saghaighu', 'Mlughi/Mwashuma'],
+    Chawia: ['Chawia', 'Mwachabo', 'Wumari/Sechu', 'Mruru/Manganga'],
+    'Wusi/Kishamba': ['Kishamba', 'Kaya Ilole', 'Mwachawaza', 'Wusi', 'Kidaya Ngerenyi'],
+  },
+  Voi: {
+    Mbololo: ['Mwangea', 'Mraru', 'Tausa'],
+    Ngolia: ['Ghazi', 'Ndome', 'Wongonyi'],
+    Sagalla: ['Teri', 'Ndara', 'Talio', 'Kishamba'],
+    Kaloleni: ['Kaloleni'],
+    Marungu: ['Maungu', 'Miasenyi'],
+    Kasigau: ['Rukanga', 'Makwasinyi', 'Bughuta'],
   },
 };
 

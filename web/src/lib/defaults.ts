@@ -1,6 +1,8 @@
 import type { AddressValues, FormValues, GuardianValues, ParentValues, ProviderValues } from './types';
+import { TAITA_TAVETA_COUNTY } from './constants';
 
 export const emptyAddress = (): AddressValues => ({ county: '', subCounty: '', ward: '', location: '', subLocation: '' });
+const applicantAddress = (): AddressValues => ({ ...emptyAddress(), county: TAITA_TAVETA_COUNTY });
 
 const emptyParent = (): ParentValues => ({
   lifeStatus: '',
@@ -58,7 +60,7 @@ export function emptyValues(): FormValues {
       dateOfBirth: '',
       postalAddress: '',
       town: '',
-      residence: emptyAddress(),
+      residence: applicantAddress(),
     },
     contact: { name: '', relationship: '', phone: '', email: '' },
     juniorSchool: { name: '', postalAddress: '', town: '', phone: '', altPhone: '', address: emptyAddress() },

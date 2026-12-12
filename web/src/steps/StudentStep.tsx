@@ -1,5 +1,6 @@
 import { AddressFields } from '../components/AddressFields';
 import { MoneyField, Panel, RadioGroup, TextField } from '../components/fields';
+import { TAITA_TAVETA_COUNTY } from '../lib/constants';
 import { rules } from '../lib/validation';
 
 export function StudentStep({ intakeYear }: { intakeYear: number }) {
@@ -40,7 +41,7 @@ export function StudentStep({ intakeYear }: { intakeYear: number }) {
             <TextField name="applicant.postalAddress" label="Postal address" upper placeholder="P.O. Box 123-80300" rules={rules.text('Postal address')} />
             <TextField name="applicant.town" label="Town or city" upper rules={rules.text('Town or city', 60)} />
           </div>
-          <AddressFields base="applicant.residence" />
+          <AddressFields base="applicant.residence" fixedCounty={TAITA_TAVETA_COUNTY} />
         </div>
       </Panel>
 
