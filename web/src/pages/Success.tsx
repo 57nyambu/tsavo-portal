@@ -1,4 +1,5 @@
 import { CircleCheck, Mail, Printer, TriangleExclamationPoint } from 'lucide-react';
+import { useEffect } from 'react';
 import { FALLBACK_FOUNDATION } from '../components/Chrome';
 import { loadReceipt } from '../lib/draft';
 import { formatDateTime } from '../lib/format';
@@ -9,6 +10,9 @@ export function Success({ meta }: { meta: Meta | null }) {
   const receipt = loadReceipt();
   const foundation = meta?.foundation ?? FALLBACK_FOUNDATION;
   const year = meta?.intakeYear ?? 2026;
+
+  // Submitting happens at the bottom of a long page.
+  useEffect(() => window.scrollTo(0, 0), []);
 
   if (!receipt) {
     return (

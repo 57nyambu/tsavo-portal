@@ -48,6 +48,7 @@ export function ApplicationForm({ meta }: { meta: Meta | null }) {
   const ticketRef = useRef<{ ticket: string; expiresAt: string; fingerprint: string } | null>(null);
   const submittedRef = useRef(false);
   const focusSummaryRef = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
   const position = useRef({ step, furthest });
   position.current = { step, furthest };
 
@@ -113,6 +114,11 @@ export function ApplicationForm({ meta }: { meta: Meta | null }) {
       return next;
     });
   }, []);
+
+  // Keep a submit error clear of the sticky action bar.
+  useEffect(() => {
+    errorRef.current?.scrollIntoView({ block: 'center' });
+  }, [submitError]);
 
   // ── Validation & navigation ────────────────────────────────────────────
   const showSummary = (items: ErrorItem[]) => {
@@ -293,7 +299,7 @@ export function ApplicationForm({ meta }: { meta: Meta | null }) {
             )}
 
             {submitError && (
-              <div className="notice notice-danger" role="alert" style={{ marginTop: 20 }}>
+              <div ref={errorRef} className="notice notice-danger" role="alert" style={{ marginTop: 20 }}>
                 <CircleExclamationPoint size={20} aria-hidden />
                 <p>{submitError}</p>
               </div>
